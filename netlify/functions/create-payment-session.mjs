@@ -23,6 +23,7 @@ export default async function handler(request, context) {
   }
 
   const origin = new URL(request.url).origin;
+  const orderId = crypto.randomUUID();
 
   if (request.headers.get("origin") !== origin) {
     return json({ error: "Invalid origin" }, 403);
@@ -40,10 +41,13 @@ export default async function handler(request, context) {
           "User-Agent": "SetatByot-Sandbox/1.0"
         },
         body: JSON.stringify({
-          targetOrigins: [origin],
-          totalAmount: "1.00",
-          currency: "JOD",
-          withDecode: true
+  targetOrigins: [origin],
+  totalAmount: "1.00",
+  currency: "JOD",
+  clientReferenceInformation: {
+    code: orderId
+  },
+  withDecode: true
         })
       }
     );
@@ -58,7 +62,7 @@ export default async function handler(request, context) {
       return json({ error: "Incomplete bank response" }, 502);
     }
 
-  const orderId = crypto.randomUUID();
+  
 
 const store = getDeployStore("payment-sandbox-sessions");
 
