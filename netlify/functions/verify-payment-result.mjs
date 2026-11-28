@@ -92,22 +92,22 @@ const sameAmount = (value, expected) =>
   /^\d+(\.\d+)?$/.test(String(expected)) &&
   Number(value) === Number(expected);
 
-console.log("Sandbox payment checks:", {
-  status: payload.status,
-  outcome: payload.outcome,
-  totalAmountMatches: sameAmount(
-    amountDetails?.totalAmount,
-    order.amount
-  ),
-  authorizedAmountMatches: sameAmount(
-    amountDetails?.authorizedAmount,
-    order.amount
-  ),
-  currencyMatches:
-    amountDetails?.currency === order.currency,
-  referenceMatchesOrder:
-    referenceCode === orderId
+
+const processor = payload.details?.processorInformation;
+
+console.log("Sandbox processor checks:", {
+  processorFields:
+    processor && typeof processor === "object"
+      ? Object.keys(processor)
+      : [],
+  errorPresent:
+    Boolean(payload.errorInformation) ||
+    Boolean(payload.details?.errorInformation),
+  transactionIdPresent:
+    typeof payload.id === "string" &&
+    payload.id.length > 0
 });
+
 
 
     return reply({
