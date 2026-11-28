@@ -75,13 +75,18 @@ const { payload } = await jwtVerify(resultJWT, publicKey, {
 
 });
 
-console.log("Sandbox payment result:", {
-  status: payload.status,
-  outcome: payload.outcome,
-  detailFieldNames:
-    payload.details && typeof payload.details === "object"
-      ? Object.keys(payload.details)
-      : []
+const fieldNames = (value) =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? Object.keys(value)
+    : [];
+
+console.log("Sandbox payment matching fields:", {
+  orderInformationFields: fieldNames(
+    payload.details?.orderInformation
+  ),
+  clientReferenceFields: fieldNames(
+    payload.details?.clientReferenceInformation
+  )
 });
 
     return reply({
