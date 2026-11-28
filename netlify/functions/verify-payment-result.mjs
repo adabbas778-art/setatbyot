@@ -74,10 +74,16 @@ const { payload } = await jwtVerify(resultJWT, publicKey, {
   algorithms: ["RS256"]
 
 });
-console.log(
-  "Sandbox payment field names:",
-  Object.keys(payload)
-);
+
+console.log("Sandbox payment result:", {
+  status: payload.status,
+  outcome: payload.outcome,
+  detailFieldNames:
+    payload.details && typeof payload.details === "object"
+      ? Object.keys(payload.details)
+      : []
+});
+
     return reply({
       signatureVerified: true,
       paymentConfirmed: false,
