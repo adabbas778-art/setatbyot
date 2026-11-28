@@ -80,13 +80,21 @@ const fieldNames = (value) =>
     ? Object.keys(value)
     : [];
 
-console.log("Sandbox payment matching fields:", {
-  orderInformationFields: fieldNames(
-    payload.details?.orderInformation
-  ),
-  clientReferenceFields: fieldNames(
-    payload.details?.clientReferenceInformation
-  )
+const details = payload.details ?? {};
+const amountDetails = details.orderInformation?.amountDetails;
+const referenceCode = details.clientReferenceInformation?.code;
+
+console.log("Sandbox order validation:", {
+  amountFields:
+    amountDetails && typeof amountDetails === "object"
+      ? Object.keys(amountDetails)
+      : [],
+  referencePresent: typeof referenceCode === "string",
+  referenceMatchesOrder:
+    typeof referenceCode === "string" &&
+    referenceCode === orderId,
+  storedAmount: order.amount,
+  storedCurrency: order.currency
 });
 
     return reply({
