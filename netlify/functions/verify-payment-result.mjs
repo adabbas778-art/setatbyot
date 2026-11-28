@@ -84,18 +84,31 @@ const details = payload.details ?? {};
 const amountDetails = details.orderInformation?.amountDetails;
 const referenceCode = details.clientReferenceInformation?.code;
 
-console.log("Sandbox order validation:", {
-  amountFields:
-    amountDetails && typeof amountDetails === "object"
-      ? Object.keys(amountDetails)
-      : [],
-  referencePresent: typeof referenceCode === "string",
+
+const sameAmount = (value, expected) =>
+  value != null &&
+  expected != null &&
+  /^\d+(\.\d+)?$/.test(String(value)) &&
+  /^\d+(\.\d+)?$/.test(String(expected)) &&
+  Number(value) === Number(expected);
+
+console.log("Sandbox payment checks:", {
+  status: payload.status,
+  outcome: payload.outcome,
+  totalAmountMatches: sameAmount(
+    amountDetails?.totalAmount,
+    order.amount
+  ),
+  authorizedAmountMatches: sameAmount(
+    amountDetails?.authorizedAmount,
+    order.amount
+  ),
+  currencyMatches:
+    amountDetails?.currency === order.currency,
   referenceMatchesOrder:
-    typeof referenceCode === "string" &&
-    referenceCode === orderId,
-  storedAmount: order.amount,
-  storedCurrency: order.currency
+    referenceCode === orderId
 });
+
 
     return reply({
       signatureVerified: true,
