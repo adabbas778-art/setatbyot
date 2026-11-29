@@ -123,11 +123,35 @@ errorAbsent:
 
 
 
-    return reply({
-      signatureVerified: true,
-      paymentConfirmed: false,
-      message: "Signature verified. Payment checks are still pending."
-    });
+   
+const approved =
+  payload.status === "AUTHORIZED" &&
+  payload.outcome === "AUTHORIZED" &&
+  processor.responseCode === "00" &&
+  typeof processor.approvalCode === "string" &&
+  processor.approvalCode.trim().length > 0 &&
+  typeof payload.id === "string" &&
+  payload.id.length > 0 &&
+  sameAmount(amounts.authorizedAmount, order.amount) &&
+  sameAmount(amounts.totalAmount, order.amount) &&
+  amounts.currency === order.currency &&
+  !payload.errorInformation &&
+  !payload.details?.errorInformation;
+
+if (!approved) {
+  return reply({
+    signatureVerified: true,
+    paymentConfirmed: false,
+    error: "Payment approval checks failed"
+  }, 422);
+}
+
+return reply({
+  signatureVerified: true,
+  paymentConfirmed: false,
+  message: "Bank approved the payment. Secure order binding is still required."
+});
+
 
   } catch {
     return reply({
