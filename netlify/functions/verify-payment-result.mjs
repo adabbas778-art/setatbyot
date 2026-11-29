@@ -93,19 +93,32 @@ const sameAmount = (value, expected) =>
   Number(value) === Number(expected);
 
 
-const processor = payload.details?.processorInformation;
 
-console.log("Sandbox processor checks:", {
-  processorFields:
-    processor && typeof processor === "object"
-      ? Object.keys(processor)
-      : [],
-  errorPresent:
-    Boolean(payload.errorInformation) ||
-    Boolean(payload.details?.errorInformation),
+
+const processor = payload.details?.processorInformation ?? {};
+const amounts = payload.details?.orderInformation?.amountDetails ?? {};
+
+console.log("Sandbox final approval checks:", {
+  authorized: payload.status === "AUTHORIZED",
+  outcomeAuthorized: payload.outcome === "AUTHORIZED",
+  responseCodeApproved:
+    processor.responseCode === "00",
+  approvalCodePresent:
+    typeof processor.approvalCode === "string" &&
+    processor.approvalCode.trim().length > 0,
   transactionIdPresent:
     typeof payload.id === "string" &&
-    payload.id.length > 0
+    payload.id.length > 0,
+  amountMatches:
+    Number(amounts.authorizedAmount) === Number(order.amount) &&
+    Number(amounts.totalAmount) === Number(order.amount),
+  currencyMatches:
+    amounts.currency === order.currency,
+  
+errorAbsent:
+  !payload.errorInformation &&
+  !payload.details?.errorInformation
+
 });
 
 
