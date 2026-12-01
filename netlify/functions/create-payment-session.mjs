@@ -1,5 +1,6 @@
 
 import { getDeployStore } from "@netlify/blobs";
+import { decodeJwt } from "jose";
 export default async function handler(request, context) {
   const json = (data, status = 200) =>
     Response.json(data, {
