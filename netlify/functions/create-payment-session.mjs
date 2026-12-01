@@ -63,17 +63,37 @@ export default async function handler(request, context) {
     }
 
   
+const capturePayload = decodeJwt(data.token);
+const sessionKey = capturePayload.flx?.jwk;
+
+if (
+  !sessionKey ||
+  sessionKey.kty !== "RSA" ||
+  typeof sessionKey.kid !== "string" ||
+  !/^[a-zA-Z0-9_-]{1,128}$/.test(sessionKey.kid) ||
+  typeof sessionKey.n !== "string" ||
+  typeof sessionKey.e !== "string"
+) {
+  return json({
+    error: "Invalid sandbox session verification key"
+  }, 502);
+}
+
 
 const store = getDeployStore("payment-sandbox-sessions");
+
 
 await store.setJSON(orderId, {
   status: "pending",
   amount: "1.00",
   currency: "JOD",
   captureContext: data.token,
+  sessionKid: sessionKey.kid,
+  sessionPublicKey: sessionKey,
   origin,
   createdAt: new Date().toISOString()
 }, { onlyIfNew: true });
+
 
 return json({
   orderId,
