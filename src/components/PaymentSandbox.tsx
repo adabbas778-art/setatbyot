@@ -13,96 +13,133 @@ export default function PaymentSandbox() {
         alert('تعذّر إنشاء جلسة الدفع التجريبية');
         return;
       }
+
       if (!data.orderId) {
-  alert('تعذّر إنشاء رقم الطلب التجريبي');
-  return;
-}
+        alert('تعذّر إنشاء رقم الطلب التجريبي');
+        return;
+      }
 
-sessionStorage.setItem(
-  'setatbyotSandboxOrderId',
-  data.orderId
-);
+      sessionStorage.setItem(
+        'setatbyotSandboxOrderId',
+        data.orderId
+      );
 
-    if (!data.clientLibrary || !data.clientLibraryIntegrity) {
-  alert('بيانات نموذج الدفع غير مكتملة');
-  return;
-}
+      if (!data.clientLibrary || !data.clientLibraryIntegrity) {
+        alert('بيانات نموذج الدفع غير مكتملة');
+        return;
+      }
 
-const script = document.createElement('script');
+      const script = document.createElement('script');
 
-script.src = data.clientLibrary;
-script.integrity = data.clientLibraryIntegrity;
-script.crossOrigin = 'anonymous';
-script.async = true;
+      script.src = data.clientLibrary;
+      script.integrity = data.clientLibraryIntegrity;
+      script.crossOrigin = 'anonymous';
+      script.async = true;
 
-script.onload = async () => {
-  try {
-    const bankAccept = (window as any).Accept;
+      script.onload = async () => {
+        try {
+          const bankAccept = (window as any).Accept;
 
-    if (typeof bankAccept !== 'function') {
-      throw new Error('Bank SDK unavailable');
-    }
+          if (typeof bankAccept !== 'function') {
+            throw new Error('Bank SDK unavailable');
+          }
 
-    const accept = await bankAccept(data.token);
-    const up = await accept.unifiedPayments();
+          const accept = await bankAccept(data.token);
+          const up = await accept.unifiedPayments();
 
-const orderId = sessionStorage.getItem('setatbyotSandboxOrderId');
+          const orderId = sessionStorage.getItem(
+            'setatbyotSandboxOrderId'
+          );
 
-if (!orderId) {
-  alert('رقم الطلب التجريبي غير موجود');
-  return;
-}
+          if (!orderId) {
+            alert('رقم الطلب التجريبي غير موجود');
+            return;
+          }
 
-const transientToken = await up.show({
-  containers: {
-    paymentSelection: '#payment-form'
-  }
-});
+          const transientToken = await up.show({
+            containers: {
+              paymentSelection: '#payment-form'
+            }
+          });
 
-if (!transientToken) return;
+          if (!transientToken) {
+            return;
+          }
 
-if (typeof up.complete !== 'function') {
-  alert('إتمام الدفع غير متاح في جلسة البنك الحالية');
-  return;
-}
+          if (typeof up.complete !== 'function') {
+            alert('إتمام الدفع غير متاح في جلسة البنك الحالية');
+            return;
+          }
 
-const resultJWT = await up.complete(transientToken);
+          const resultJWT = await up.complete(transientToken);
 
-if (typeof resultJWT !== 'string') {
-  alert('نتيجة البنك غير متوقعة. لم يتم تأكيد الدفع.');
-  return;
-}
+          if (typeof resultJWT !== 'string') {
+            alert('نتيجة البنك غير متوقعة. لم يتم تأكيد الدفع.');
+            return;
+          }
 
-const verifyResponse = await fetch(
-  '/.netlify/functions/verify-payment-result',
-  {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ orderId, resultJWT })
-  }
-);
+          const verifyResponse = await fetch(
+            '/.netlify/functions/verify-payment-result',
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({
+                orderId,
+                resultJWT
+              })
+            }
+          );
 
-const verification = await verifyResponse.json();
+          const verification = await verifyResponse.json();
 
-if (!verifyResponse.ok || verification.signatureVerified !== true) {
-  alert('تعذّر التحقق من توقيع البنك. لا تعتبر العملية مدفوعة.');
-  return;
-}
+          if (
+            !verifyResponse.ok ||
+            verification.signatureVerified !== true
+          ) {
+            alert(
+              'تعذّر التحقق من عملية الدفع. لم يتم تأكيد الدفع.'
+            );
+            return;
+          }
 
-alert('تم التحقق من توقيع البنك، لكن تأكيد الدفع النهائي قيد التجهيز.');
+          if (verification.paymentConfirmed !== true) {
+            alert(
+              'تم التحقق من توقيع البنك، لكن لم يتم تأكيد تسجيل الدفع.'
+            );
+            return;
+          }
 
-  } catch {
-    alert('تعذّر عرض نموذج الدفع التجريبي');
-  }
-};
+          sessionStorage.removeItem(
+            'setatbyotSandboxOrderId'
+          );
 
-script.onerror = () => {
-  alert('تعذّر تحميل مكتبة الدفع من البنك');
-};
+          alert(
+            '✅ تم الدفع التجريبي بنجاح! تم تأكيد العملية وتسجيلها في قاعدة البيانات.'
+          );
 
-document.body.appendChild(script);
-    } catch {
-      alert('الاتصال بالبنك يحتاج نسخة Netlify التجريبية، وليس Vite المحلي');
+        } catch (error) {
+          console.error('Sandbox checkout error:', error);
+
+          alert(
+            'تعذّر إكمال عملية الدفع التجريبية. يرجى التحقق من حالتها قبل إعادة المحاولة.'
+          );
+        }
+      };
+
+      script.onerror = () => {
+        alert('تعذّر تحميل مكتبة الدفع من البنك');
+      };
+
+      document.body.appendChild(script);
+
+    } catch (error) {
+      console.error('Sandbox session error:', error);
+
+      alert(
+        'تعذّر الاتصال بخدمة الدفع التجريبية على Netlify'
+      );
     }
   };
 
@@ -127,7 +164,12 @@ document.body.appendChild(script);
           textAlign: 'center',
         }}
       >
-        <p style={{ color: '#B18C41', fontWeight: 700 }}>
+        <p
+          style={{
+            color: '#B18C41',
+            fontWeight: 700
+          }}
+        >
           SETAT BYOT — PAYMENT SANDBOX
         </p>
 
@@ -155,15 +197,21 @@ document.body.appendChild(script);
         >
           💳 اختبار الاتصال ببنك الاتحاد
         </button>
-        <div
-  id="payment-form"
-  style={{
-    marginTop: '24px',
-    textAlign: 'start',
-  }}
-/>
 
-        <p style={{ fontSize: '14px', marginTop: '20px' }}>
+        <div
+          id="payment-form"
+          style={{
+            marginTop: '24px',
+            textAlign: 'start',
+          }}
+        />
+
+        <p
+          style={{
+            fontSize: '14px',
+            marginTop: '20px',
+          }}
+        >
           هذه صفحة اختبار فقط، ولا تستقبل دفعات حقيقية.
         </p>
       </section>
