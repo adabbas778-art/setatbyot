@@ -101,7 +101,15 @@ return json({
   clientLibrary: data.clientLibrary,
   clientLibraryIntegrity: data.clientLibraryIntegrity
 });
-  } catch {
-    return json({ error: "Unable to contact bank sandbox" }, 502);
-  }
+
+} catch (error) {
+  console.error("Sandbox session creation failed:", {
+    name: error instanceof Error ? error.name : "Unknown",
+    message: error instanceof Error ? error.message : "Unknown error"
+  });
+
+  return json({
+    error: "Sandbox session creation failed"
+  }, 502);
+}
 }
