@@ -111,47 +111,15 @@ export default function PaymentSandbox() {
             return;
           }
 
+          // Remove the completed sandbox order from this browser session
+          sessionStorage.removeItem(
+            'setatbyotSandboxOrderId'
+          );
 
-sessionStorage.removeItem(
-  'setatbyotSandboxOrderId'
-);
-
-// Security test: replay the same signed bank result
-// after the first confirmation has succeeded.
-const replayResponse = await fetch(
-  '/.netlify/functions/verify-payment-result',
-  {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      orderId,
-      resultJWT
-    })
-  }
-);
-
-const replayResult = await replayResponse.json();
-
-if (
-  replayResponse.status === 409 &&
-  replayResult.paymentConfirmed === false
-) {
-  alert(
-    '✅ الدفع التجريبي نجح، واختبار الأمان نجح: الخادم رفض تأكيد نفس الطلب مرتين.'
-  );
-} else {
-  console.error('Unexpected replay response:', {
-    status: replayResponse.status,
-    result: replayResult
-  });
-
-  alert(
-    '✅ تم تسجيل الدفعة الأولى، لكن اختبار منع التكرار يحتاج مراجعة.'
-  );
-}
-
+          // Show success only after server-side confirmation
+          alert(
+            '✅ تم الدفع التجريبي بنجاح! تم تأكيد العملية وتسجيلها في قاعدة البيانات.'
+          );
 
         } catch (error) {
           console.error('Sandbox checkout error:', error);
