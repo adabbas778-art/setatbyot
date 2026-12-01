@@ -1,6 +1,7 @@
 
 import { getDeployStore } from "@netlify/blobs";
 import { decodeProtectedHeader, importJWK, jwtVerify } from "jose";
+import { decodeJwt } from "jose";
 
 export default async function handler(request, context) {
   const reply = (data, status = 200) =>
@@ -54,19 +55,30 @@ export default async function handler(request, context) {
       return reply({ error: "Invalid JWT header" }, 400);
     }
 
-    const keyResponse = await fetch(
-      `https://apitest.cybersource.com/flex/v2/public-keys/${encodeURIComponent(header.kid)}`
-    );
+if (
+  !order.sessionKid ||
+  !order.sessionPublicKey ||
+  header.kid !== order.sessionKid
+) {
+  return reply({
+    error: "Payment does not belong to this checkout session",
+    paymentConfirmed: false
+  }, 403);
+}
 
-    if (!keyResponse.ok) {
-      return reply({ error: "Unable to retrieve verification key" }, 502);
-    }
+const jwk = order.sessionPublicKey;
 
-    const jwk = await keyResponse.json();
-
-    if (jwk.kty !== "RSA" || !jwk.n || !jwk.e) {
-      return reply({ error: "Invalid verification key" }, 502);
-    }
+if (
+  jwk.kty !== "RSA" ||
+  jwk.kid !== header.kid ||
+  typeof jwk.n !== "string" ||
+  typeof jwk.e !== "string"
+) {
+  return reply({
+    error: "Invalid stored checkout verification key",
+    paymentConfirmed: false
+  }, 403);
+}
 
     const publicKey = await importJWK(jwk, "RS256");
 
