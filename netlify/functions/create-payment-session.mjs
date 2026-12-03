@@ -38,6 +38,84 @@ export default async function handler(request, context) {
   const amount = "1.00";
   const currency = "JOD";
 
+  const bridgeUrl = process.env.CATERING_BRIDGE_URL;
+  const bridgeSecret = process.env.PAYMENT_BRIDGE_SECRET;
+
+  if (!bridgeUrl || !bridgeSecret) {
+    return json({
+      error: "Catering payment bridge is not configured"
+    }, 503);
+  }
+
+  let requestBody;
+
+  try {
+    requestBody = await request.json();
+  } catch {
+    return json({ error: "Invalid request body" }, 400);
+  }
+
+  const cateringOrderId = requestBody?.cateringOrderId;
+
+  if (
+    typeof cateringOrderId !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cateringOrderId)
+  ) {
+    return json({ error: "Invalid catering booking ID" }, 400);
+  }
+
+  let approvedOrder;
+
+  try {
+    const bridgeResponse = await fetch(
+      `${bridgeUrl.replace(/\/$/, "")}/api/internal/payment-order`,
+      {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${bridgeSecret}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ orderId: cateringOrderId }),
+        signal: AbortSignal.timeout(15000)
+      }
+    );
+
+    if (!bridgeResponse.ok) {
+      return json({
+        error: "Catering booking not approved or unavailable"
+      }, 422);
+    }
+
+    approvedOrder = await bridgeResponse.json();
+  } catch {
+    return json({
+      error: "Unable to contact catering booking server"
+    }, 502);
+  }
+
+  if (
+    approvedOrder.orderId !== cateringOrderId ||
+    approvedOrder.currency !== "JOD" ||
+    typeof approvedOrder.amount !== "string" ||
+    !/^\d+(?:\.\d{1,3})?$/.test(approvedOrder.amount) ||
+    Number(approvedOrder.amount) <= 0
+  ) {
+    return json({
+      error: "Invalid approved catering booking"
+    }, 422);
+  }
+
+  // Integration check only. Do not start a bank session yet.
+  return json({
+    bridgeConnected: true,
+    cateringOrderId,
+    approvedAmount: approvedOrder.amount,
+    currency: approvedOrder.currency,
+    paymentSessionCreated: false,
+    message: "Approved catering booking retrieved successfully"
+  });
+
+
   try {
     const response = await fetch(
       "https://merchant-order-token.baelab.net/v1/payments/capture-context",
