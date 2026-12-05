@@ -76,7 +76,7 @@ export default async function handler(request, context) {
           "Content-Type": "application/json"
         },
         body: JSON.stringify({ orderId: cateringOrderId }),
-        signal: AbortSignal.timeout(15000)
+        signal: AbortSignal.timeout(60000)
       }
     );
 
@@ -91,7 +91,7 @@ if (!bridgeResponse.ok) {
     bridgeStatus: bridgeResponse.status
   }, 422);
 }
-  
+
 
     approvedOrder = await bridgeResponse.json();
   } catch {
