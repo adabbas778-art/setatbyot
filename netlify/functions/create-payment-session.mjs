@@ -80,11 +80,18 @@ export default async function handler(request, context) {
       }
     );
 
-    if (!bridgeResponse.ok) {
-      return json({
-        error: "Catering booking not approved or unavailable"
-      }, 422);
-    }
+  
+if (!bridgeResponse.ok) {
+  console.error("Catering bridge rejected request", {
+    status: bridgeResponse.status
+  });
+
+  return json({
+    error: "Catering bridge request failed",
+    bridgeStatus: bridgeResponse.status
+  }, 422);
+}
+  
 
     approvedOrder = await bridgeResponse.json();
   } catch {
