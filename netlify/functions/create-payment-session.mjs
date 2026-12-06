@@ -35,8 +35,8 @@ export default async function handler(request, context) {
   }
 
   const orderId = crypto.randomUUID();
-  const amount = "1.00";
-  const currency = "JOD";
+  let amount;
+  let currency;
 
   const bridgeUrl = process.env.CATERING_BRIDGE_URL;
   const bridgeSecret = process.env.PAYMENT_BRIDGE_SECRET;
@@ -113,15 +113,35 @@ if (!bridgeResponse.ok) {
   }
 
   // Integration check only. Do not start a bank session yet.
-  return json({
-    bridgeConnected: true,
-    cateringOrderId,
-    approvedAmount: approvedOrder.amount,
-    currency: approvedOrder.currency,
-    paymentSessionCreated: false,
-    message: "Approved catering booking retrieved successfully"
-  });
+  amount = approvedOrder.amount;
+currency = approvedOrder.currency;
 
+
+  // Never open another bank session for the same booking.
+  try {
+    const db = getDatabase();
+
+    const existing = await db.sql`
+      SELECT order_id, status
+      FROM sandbox_payment_orders
+      WHERE catering_order_id = ${cateringOrderId}
+      LIMIT 1
+    `;
+
+    if (existing.length > 0) {
+      return json({
+        error: existing[0].status === "paid"
+          ? "This booking is already paid"
+          : "This booking already has a pending payment",
+        existingOrderId: existing[0].order_id
+      }, 409);
+    }
+  } catch (error) {
+    console.error("Payment duplicate check failed:", error);
+    return json({
+      error: "Unable to check existing payment"
+    }, 503);
+  }
 
   try {
     const response = await fetch(
@@ -184,25 +204,29 @@ if (!bridgeResponse.ok) {
     const db = getDatabase();
 
     // Save pending order BEFORE returning payment session
-    const savedOrders = await db.sql`
-      INSERT INTO sandbox_payment_orders (
-        order_id,
-        amount,
-        currency,
-        status,
-        session_kid,
-        session_public_key
-      )
-      VALUES (
-        ${orderId},
-        ${amount},
-        ${currency},
-        'pending',
-        ${sessionKey.kid},
-        ${JSON.stringify(sessionKey)}::jsonb
-      )
-      RETURNING order_id
-    `;
+    
+const savedOrders = await db.sql`
+  INSERT INTO sandbox_payment_orders (
+    order_id,
+    catering_order_id,
+    amount,
+    currency,
+    status,
+    session_kid,
+    session_public_key
+  )
+  VALUES (
+    ${orderId},
+    ${cateringOrderId},
+    ${amount},
+    ${currency},
+    'pending',
+    ${sessionKey.kid},
+    ${JSON.stringify(sessionKey)}::jsonb
+  )
+  RETURNING order_id
+`;
+
 
     if (savedOrders.length !== 1) {
       throw new Error("Pending order was not saved");

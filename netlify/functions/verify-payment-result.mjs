@@ -29,6 +29,53 @@ const sameAmount = (value, expected) => {
   return Number(actual) === Number(required);
 };
 
+
+async function syncPaymentToCatering(order) {
+  const bridgeUrl = process.env.CATERING_BRIDGE_URL;
+  const bridgeSecret = process.env.PAYMENT_BRIDGE_SECRET;
+
+  if (!bridgeUrl || !bridgeSecret) {
+    throw new Error("Catering bridge is not configured");
+  }
+
+  if (!order.catering_order_id) {
+    throw new Error("Payment has no catering booking ID");
+  }
+
+  const response = await fetch(
+    `${bridgeUrl.replace(/\/$/, "")}/api/internal/confirm-payment`,
+    {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${bridgeSecret}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        orderId: order.catering_order_id,
+        transactionId: order.transaction_id,
+        amount: String(order.amount),
+        currency: order.currency
+      }),
+      signal: AbortSignal.timeout(20000)
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      `Catering confirmation failed: HTTP ${response.status}`
+    );
+  }
+
+  const result = await response.json();
+
+  if (result.success !== true || result.status !== "paid") {
+    throw new Error("Catering confirmation was not acknowledged");
+  }
+
+  return true;
+}
+
+
 export default async function handler(request, context) {
   const reply = (data, status = 200) =>
     Response.json(data, {
@@ -75,13 +122,17 @@ export default async function handler(request, context) {
 
     // Load the pending order from PostgreSQL
     const orders = await db.sql`
-      SELECT
-        order_id,
-        amount,
-        currency,
-        status,
-        session_kid,
-        session_public_key
+     
+SELECT
+  order_id,
+  catering_order_id,
+  amount,
+  currency,
+  status,
+  transaction_id,
+  session_kid,
+  session_public_key
+
       FROM sandbox_payment_orders
       WHERE order_id = ${orderId}
       LIMIT 1
@@ -89,11 +140,15 @@ export default async function handler(request, context) {
 
     const order = orders[0];
 
-    if (!order || order.status !== "pending") {
-      return reply({
-        error: "Invalid or already processed order",
-        paymentConfirmed: false
-      }, 409);
+if (
+  !order ||
+  (order.status !== "pending" && order.status !== "paid")
+) {
+  return reply({
+    error: "Invalid payment order",
+    paymentConfirmed: false
+  }, 409);
+
     }
 
     // Inspect the JWT header before verifying its signature
@@ -175,6 +230,48 @@ export default async function handler(request, context) {
       }, 422);
     }
 
+    
+    // Retry synchronization only after verifying the bank JWT.
+    if (order.status === "paid") {
+      if (
+        !order.catering_order_id ||
+        order.transaction_id !== transactionId
+      ) {
+        return reply({
+          signatureVerified: true,
+          paymentConfirmed: false,
+          error: "Payment already processed"
+        }, 409);
+      }
+
+      try {
+        await syncPaymentToCatering(order);
+
+        return reply({
+          signatureVerified: true,
+          paymentConfirmed: true,
+          cateringSynced: true,
+          orderId,
+          message: "Existing payment synchronized with catering"
+        });
+      } catch (syncError) {
+        console.error("Catering retry failed:", {
+          message: syncError instanceof Error
+            ? syncError.message
+            : "Unknown error"
+        });
+
+        return reply({
+          signatureVerified: true,
+          paymentConfirmed: true,
+          cateringSynced: false,
+          orderId,
+          message: "Payment confirmed; catering synchronization pending"
+        }, 202);
+      }
+    }
+
+    
     // Atomic confirmation:
     // Only an unprocessed order with this session key can be paid.
     //
@@ -190,7 +287,7 @@ export default async function handler(request, context) {
         AND status = 'pending'
         AND session_kid = ${header.kid}
         AND transaction_id IS NULL
-      RETURNING order_id
+   RETURNING order_id, catering_order_id, amount, currency, transaction_id
     `;
 
     if (updated.length !== 1) {
@@ -201,13 +298,37 @@ export default async function handler(request, context) {
       }, 409);
     }
 
-    // Only a successful database update confirms payment
+  
+    // The bank payment is already confirmed in Netlify.
+    // A Render connection failure must not erase that fact.
+    if (updated[0].catering_order_id) {
+      try {
+        await syncPaymentToCatering(updated[0]);
+      } catch (syncError) {
+        console.error("Catering payment sync failed:", {
+          message: syncError instanceof Error
+            ? syncError.message
+            : "Unknown error"
+        });
+
+        return reply({
+          signatureVerified: true,
+          paymentConfirmed: true,
+          cateringSynced: false,
+          orderId,
+          message: "Payment confirmed; catering synchronization pending"
+        }, 202);
+      }
+    }
+
     return reply({
       signatureVerified: true,
       paymentConfirmed: true,
+      cateringSynced: Boolean(updated[0].catering_order_id),
       orderId,
       message: "Sandbox payment confirmed"
     });
+
 
   } catch (error) {
     if (error?.code === "23505") {
