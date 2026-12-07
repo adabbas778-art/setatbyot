@@ -188,13 +188,17 @@ currency = approvedOrder.currency;
         })
       }
     );
+if (!response.ok) {
+  console.error("Bank sandbox session failed", {
+    httpStatus: response.status,
+    statusText: response.statusText
+  });
 
-    if (!response.ok) {
-      return json({
-        error: "Bank test session failed"
-      }, 502);
-    }
-
+  return json({
+    error: "Bank test session failed",
+    bankStatus: response.status
+  }, 502);
+}
     const data = await response.json();
 
     if (
