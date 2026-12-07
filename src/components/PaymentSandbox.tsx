@@ -9,6 +9,10 @@ const paymentTokenInputRef = useRef<HTMLInputElement>(null);
     try {
   
 const bookingId = bookingInputRef.current?.value.trim() ?? '';
+console.log('Booking ID at click:', {
+  length: bookingId.length,
+  valid: /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(bookingId)
+});
 
 if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(bookingId)) {
   alert('أدخل رقم حجز الكيترينج الصحيح أولاً');
