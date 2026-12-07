@@ -57,6 +57,17 @@ export default async function handler(request, context) {
 
   const cateringOrderId = requestBody?.cateringOrderId;
 
+
+  const paymentToken = requestBody?.paymentToken;
+
+if (
+  typeof paymentToken !== "string" ||
+  paymentToken.length === 0 ||
+  paymentToken.length > 300
+) {
+  return json({ error: "Payment link token required" }, 403);
+}
+
   if (
     typeof cateringOrderId !== "string" ||
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cateringOrderId)
@@ -75,7 +86,10 @@ export default async function handler(request, context) {
           "Authorization": `Bearer ${bridgeSecret}`,
           "Content-Type": "application/json"
         },
-        body: JSON.stringify({ orderId: cateringOrderId }),
+     body: JSON.stringify({
+  orderId: cateringOrderId,
+  paymentToken
+}),
         signal: AbortSignal.timeout(60000)
       }
     );

@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 export default function PaymentSandbox() {
   const [cateringOrderId, setCateringOrderId] = useState('');
+  const [paymentToken, setPaymentToken] = useState('');
   const testBankConnection = async () => {
     try {
   
@@ -19,9 +20,10 @@ const response = await fetch(
     headers: {
       'Content-Type': 'application/json'
     },
-    body: JSON.stringify({
-      cateringOrderId: bookingId
-    })
+  body: JSON.stringify({
+  cateringOrderId: bookingId,
+  paymentToken: paymentToken.trim()
+})
   }
 );
 
@@ -199,6 +201,31 @@ const response = await fetch(
         <p>تجربة بوابة الدفع الخاصة ببنك الاتحاد</p>
 
         <h2>1.00 د.أ</h2>
+
+{/* هون بتنتهي خانة رقم الحجز */}
+
+<label
+  htmlFor="payment-token"
+  style={{ display: 'block', marginTop: '16px' }}
+>
+  رمز رابط الدفع
+</label>
+
+<input
+  id="payment-token"
+  type="password"
+  value={paymentToken}
+  onChange={(event) => setPaymentToken(event.target.value)}
+  placeholder="الصق رمز الدفع الصادر من الإدارة"
+  style={{
+    width: '100%',
+    padding: '12px',
+    marginTop: '8px',
+    boxSizing: 'border-box',
+    borderRadius: '8px'
+  }}
+/>
+
 
         <button
           type="button"
