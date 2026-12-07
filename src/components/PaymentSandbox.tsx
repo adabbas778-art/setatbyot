@@ -1,12 +1,14 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 export default function PaymentSandbox() {
   const [cateringOrderId, setCateringOrderId] = useState('');
+  const bookingInputRef = useRef<HTMLInputElement>(null);
+const paymentTokenInputRef = useRef<HTMLInputElement>(null);
   const [paymentToken, setPaymentToken] = useState('');
   const testBankConnection = async () => {
     try {
   
-const bookingId = cateringOrderId.trim();
+const bookingId = bookingInputRef.current?.value.trim() ?? '';
 
 if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(bookingId)) {
   alert('أدخل رقم حجز الكيترينج الصحيح أولاً');
@@ -22,7 +24,7 @@ const response = await fetch(
     },
   body: JSON.stringify({
   cateringOrderId: bookingId,
-  paymentToken: paymentToken.trim()
+paymentToken: paymentTokenInputRef.current?.value.trim() ?? ''
 })
   }
 );
@@ -30,11 +32,19 @@ const response = await fetch(
 
       const data = await response.json();
 
-      if (!response.ok || !data.token) {
-        alert('تعذّر إنشاء جلسة الدفع التجريبية');
-        return;
-      }
+      if (!response.ok) {
+  alert(
+    typeof data.error === 'string'
+      ? data.error
+      : `تعذّر إنشاء جلسة الدفع (HTTP ${response.status})`
+  );
+  return;
+}
 
+if (!data.token) {
+  alert('لم يرجع البنك رمز جلسة الدفع');
+  return;
+}
       if (!data.orderId) {
         alert('تعذّر إنشاء رقم الطلب التجريبي');
         return;
@@ -213,6 +223,7 @@ const response = await fetch(
 </label>
 
 <input
+  ref={bookingInputRef}
   id="catering-booking-id"
   type="text"
   value={cateringOrderId}
@@ -235,6 +246,7 @@ const response = await fetch(
 </label>
 
 <input
+  ref={paymentTokenInputRef}
   id="payment-token"
   type="password"
   value={paymentToken}
