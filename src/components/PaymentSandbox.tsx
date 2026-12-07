@@ -200,9 +200,32 @@ const response = await fetch(
 
         <p>تجربة بوابة الدفع الخاصة ببنك الاتحاد</p>
 
-        <h2>1.00 د.أ</h2>
+      
 
 {/* هون بتنتهي خانة رقم الحجز */}
+
+
+<label
+  htmlFor="catering-booking-id"
+  style={{ display: 'block', marginTop: '20px' }}
+>
+  رقم حجز الكيترينج
+</label>
+
+<input
+  id="catering-booking-id"
+  type="text"
+  value={cateringOrderId}
+  onChange={(event) => setCateringOrderId(event.target.value)}
+  placeholder="الصق رقم الحجز المعتمد"
+  style={{
+    width: '100%',
+    padding: '12px',
+    marginTop: '8px',
+    boxSizing: 'border-box',
+    borderRadius: '8px'
+  }}
+/>
 
 <label
   htmlFor="payment-token"
