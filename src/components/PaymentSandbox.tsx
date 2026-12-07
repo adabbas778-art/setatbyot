@@ -1,11 +1,30 @@
+import { useState } from 'react';
 
 export default function PaymentSandbox() {
+  const [cateringOrderId, setCateringOrderId] = useState('');
   const testBankConnection = async () => {
     try {
-      const response = await fetch(
-        '/.netlify/functions/create-payment-session',
-        { method: 'POST' }
-      );
+  
+const bookingId = cateringOrderId.trim();
+
+if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(bookingId)) {
+  alert('أدخل رقم حجز الكيترينج الصحيح أولاً');
+  return;
+}
+
+const response = await fetch(
+  '/.netlify/functions/create-payment-session',
+  {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      cateringOrderId: bookingId
+    })
+  }
+);
+
 
       const data = await response.json();
 
