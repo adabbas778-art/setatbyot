@@ -132,7 +132,7 @@ currency = approvedOrder.currency;
 
   // Temporary sandbox safety guard.
   // Do not send catering amounts to the bank yet.
-  if (String(amount) !== "1.00" || currency !== "JOD") {
+if (!/^1(?:\.0{1,3})?$/.test(String(amount)) || currency !== "JOD") {
     return json({
       error: "This booking amount is not enabled for sandbox payment testing"
     }, 422);
