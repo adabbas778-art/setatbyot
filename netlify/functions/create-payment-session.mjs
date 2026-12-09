@@ -180,9 +180,7 @@ currency = approvedOrder.currency;
   targetOrigins: [origin],
   totalAmount: amount,
   currency,
-  clientReferenceInformation: {
-    code: orderId
-  },
+  
   withDecode: true
 }),
 signal: AbortSignal.timeout(20000)
