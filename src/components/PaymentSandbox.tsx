@@ -5,9 +5,22 @@ export default function PaymentSandbox() {
   const bookingInputRef = useRef<HTMLInputElement>(null);
 const paymentTokenInputRef = useRef<HTMLInputElement>(null);
   const [paymentToken, setPaymentToken] = useState('');
-  const testBankConnection = async () => {
-    try {
+  const [isProcessing, setIsProcessing] = useState(false);
+const processingRef = useRef(false);
   
+const releaseProcessing = () => {
+  processingRef.current = false;
+  setIsProcessing(false);
+};
+
+  const testBankConnection = async () => {
+  if (processingRef.current) return;
+
+  processingRef.current = true;
+  setIsProcessing(true);
+  let bankScriptStarted = false;
+
+  try {
 const bookingId = bookingInputRef.current?.value.trim() ?? '';
 console.log('Booking ID at click:', {
   length: bookingId.length,
@@ -129,10 +142,16 @@ if (!data.token) {
 
           const verification = await verifyResponse.json();
 
-          if (
-            !verifyResponse.ok ||
-            verification.signatureVerified !== true
-          ) {
+         if (
+  verification.signatureVerified === true &&
+  verification.paymentConfirmed === true &&
+  verification.cateringSynced === false
+) {
+  alert(
+    '✅ البنك أكد الدفع، لكن تحديث حالة الحجز ما زال معلّقاً. لا تحاول الدفع مرة ثانية. تواصل مع الإدارة لمتابعة تأكيد الحجز.'
+  );
+  return;
+} {
             alert(
               'تعذّر التحقق من عملية الدفع. لم يتم تأكيد الدفع.'
             );
@@ -163,12 +182,16 @@ if (!data.token) {
             'تعذّر إكمال عملية الدفع التجريبية. يرجى التحقق من حالتها قبل إعادة المحاولة.'
           );
         }
+        finally {
+          releaseProcessing();
+        }
       };
 
-      script.onerror = () => {
-        alert('تعذّر تحميل مكتبة الدفع من البنك');
-      };
-
+    script.onerror = () => {
+  releaseProcessing();
+  alert('تعذّر تحميل مكتبة الدفع من البنك');
+};
+      bankScriptStarted = true; 
       document.body.appendChild(script);
 
     } catch (error) {
@@ -177,7 +200,10 @@ if (!data.token) {
       alert(
         'تعذّر الاتصال بخدمة الدفع التجريبية على Netlify'
       );
-    }
+      } finally {
+  if (!bankScriptStarted) {
+    releaseProcessing();
+    } }
   };
 
   return (
@@ -269,6 +295,7 @@ if (!data.token) {
         <button
           type="button"
           onClick={testBankConnection}
+            disabled={isProcessing}
           style={{
             width: '100%',
             padding: '15px',
@@ -282,7 +309,9 @@ if (!data.token) {
             cursor: 'pointer',
           }}
         >
-          💳 اختبار الاتصال ببنك الاتحاد
+          {isProcessing
+  ? '⏳ جاري معالجة طلب الدفع...'
+  : '💳 اختبار الاتصال ببنك الاتحاد'}
         </button>
 
         <div

@@ -70,8 +70,7 @@ if (
 
   if (
     typeof cateringOrderId !== "string" ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cateringOrderId)
-  ) {
+!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(cateringOrderId)  ) {
     return json({ error: "Invalid catering booking ID" }, 400);
   }
 
@@ -177,15 +176,16 @@ currency = approvedOrder.currency;
           "Authorization": token,
           "User-Agent": "SetatByot-Sandbox/1.0"
         },
-        body: JSON.stringify({
-          targetOrigins: [origin],
-          totalAmount: amount,
-          currency,
-          clientReferenceInformation: {
-            code: orderId
-          },
-          withDecode: true
-        })
+      body: JSON.stringify({
+  targetOrigins: [origin],
+  totalAmount: amount,
+  currency,
+  clientReferenceInformation: {
+    code: orderId
+  },
+  withDecode: true
+}),
+signal: AbortSignal.timeout(20000)
       }
     );
 if (!response.ok) {

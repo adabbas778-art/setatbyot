@@ -107,7 +107,7 @@ export default async function handler(request, context) {
 
     if (
       typeof orderId !== "string" ||
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(orderId) ||
+     !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(orderId) ||
       typeof resultJWT !== "string" ||
       resultJWT.length === 0 ||
       resultJWT.length > 20000
