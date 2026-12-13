@@ -75,6 +75,20 @@ async function syncPaymentToCatering(order) {
   return true;
 }
 
+async function markCateringSynced(db, orderId, transactionId) {
+  const updated = await db.sql`
+    UPDATE sandbox_payment_orders
+    SET catering_synced_at = COALESCE(catering_synced_at, NOW())
+    WHERE order_id = ${orderId}
+      AND transaction_id = ${transactionId}
+      AND status = 'paid'
+    RETURNING order_id
+  `;
+
+  if (updated.length !== 1) {
+    throw new Error("Could not record catering synchronization");
+  }
+}
 
 export default async function handler(request, context) {
   const reply = (data, status = 200) =>
@@ -246,6 +260,7 @@ if (
 
       try {
         await syncPaymentToCatering(order);
+        await markCateringSynced(db, orderId, transactionId);
 
         return reply({
           signatureVerified: true,
@@ -304,6 +319,7 @@ if (
     if (updated[0].catering_order_id) {
       try {
         await syncPaymentToCatering(updated[0]);
+         await markCateringSynced(db, orderId, transactionId);
       } catch (syncError) {
         console.error("Catering payment sync failed:", {
           message: syncError instanceof Error
