@@ -75,19 +75,58 @@ async function syncPaymentToCatering(order) {
   return true;
 }
 
-async function markCateringSynced(db, orderId, transactionId) {
+
+
+async function syncClaimedPayment(db, order) {
+  // Reserve the payment atomically before contacting Render.
+  const claimed = await db.sql`
+    UPDATE sandbox_payment_orders
+    SET catering_sync_claimed_at = NOW()
+    WHERE order_id = ${order.order_id}
+      AND status = 'paid'
+      AND catering_order_id IS NOT NULL
+      AND transaction_id = ${order.transaction_id}
+      AND catering_synced_at IS NULL
+      AND (
+        catering_sync_claimed_at IS NULL
+        OR catering_sync_claimed_at < NOW() - INTERVAL '2 minutes'
+      )
+    RETURNING
+      order_id,
+      catering_order_id,
+      transaction_id,
+      amount,
+      currency,
+      catering_sync_claimed_at
+  `;
+
+  if (claimed.length !== 1) {
+    return false;
+  }
+
+  const payment = claimed[0];
+
+  // Render must acknowledge the payment before we mark it synced.
+  await syncPaymentToCatering(payment);
+
   const updated = await db.sql`
     UPDATE sandbox_payment_orders
-    SET catering_synced_at = COALESCE(catering_synced_at, NOW())
-    WHERE order_id = ${orderId}
-      AND transaction_id = ${transactionId}
+    SET
+      catering_synced_at = COALESCE(catering_synced_at, NOW()),
+      catering_sync_claimed_at = NULL
+    WHERE order_id = ${payment.order_id}
+      AND transaction_id = ${payment.transaction_id}
       AND status = 'paid'
+      AND catering_synced_at IS NULL
+      AND catering_sync_claimed_at = ${payment.catering_sync_claimed_at}
     RETURNING order_id
   `;
 
   if (updated.length !== 1) {
-    throw new Error("Could not record catering synchronization");
+    throw new Error("Synchronization claim changed before completion");
   }
+
+  return true;
 }
 
 export default async function handler(request, context) {
@@ -258,11 +297,51 @@ if (
         }, 409);
       }
 
-      try {
-        await syncPaymentToCatering(order);
-        await markCateringSynced(db, orderId, transactionId);
+      const syncStatus = await db.sql`
+  SELECT catering_synced_at
+  FROM sandbox_payment_orders
+  WHERE order_id = ${orderId}
+    AND transaction_id = ${transactionId}
+    AND status = 'paid'
+  LIMIT 1
+`;
 
-        return reply({
+if (syncStatus[0]?.catering_synced_at) {
+  return reply({
+    signatureVerified: true,
+    paymentConfirmed: true,
+    cateringSynced: true,
+    orderId,
+    message: "Payment already synchronized with catering"
+  });
+}
+
+      try {
+  const synced = await syncClaimedPayment(db, order);
+
+ if (!synced) {
+  const current = await db.sql`
+    SELECT catering_synced_at
+    FROM sandbox_payment_orders
+    WHERE order_id = ${orderId}
+      AND transaction_id = ${transactionId}
+      AND status = 'paid'
+    LIMIT 1
+  `;
+
+  const alreadySynced = Boolean(current[0]?.catering_synced_at);
+
+  return reply({
+    signatureVerified: true,
+    paymentConfirmed: true,
+    cateringSynced: alreadySynced,
+    orderId,
+    message: alreadySynced
+      ? "Payment already synchronized with catering"
+      : "Payment confirmed; synchronization in progress"
+  }, alreadySynced ? 200 : 202);
+}
+  return reply({
           signatureVerified: true,
           paymentConfirmed: true,
           cateringSynced: true,
@@ -318,8 +397,17 @@ if (
     // A Render connection failure must not erase that fact.
     if (updated[0].catering_order_id) {
       try {
-        await syncPaymentToCatering(updated[0]);
-         await markCateringSynced(db, orderId, transactionId);
+           const synced = await syncClaimedPayment(db, updated[0]);
+
+    if (!synced) {
+      return reply({
+        signatureVerified: true,
+        paymentConfirmed: true,
+        cateringSynced: false,
+        orderId,
+        message: "Payment confirmed; synchronization already in progress"
+      }, 202);
+    }
       } catch (syncError) {
         console.error("Catering payment sync failed:", {
           message: syncError instanceof Error
