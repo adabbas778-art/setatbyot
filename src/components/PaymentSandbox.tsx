@@ -1,70 +1,123 @@
+
 import { useRef, useState } from 'react';
+
+type PaymentPhase =
+  | 'idle'
+  | 'creating'
+  | 'loading'
+  | 'checkout'
+  | 'verifying'
+  | 'success'
+  | 'review';
 
 export default function PaymentSandbox() {
   const [cateringOrderId, setCateringOrderId] = useState('');
-  const bookingInputRef = useRef<HTMLInputElement>(null);
-const paymentTokenInputRef = useRef<HTMLInputElement>(null);
   const [paymentToken, setPaymentToken] = useState('');
-  const [isProcessing, setIsProcessing] = useState(false);
-const processingRef = useRef(false);
-  
-const releaseProcessing = () => {
-  processingRef.current = false;
-  setIsProcessing(false);
-};
+  const [phase, setPhase] = useState<PaymentPhase>('idle');
+
+  const processingRef = useRef(false);
+  const sessionCreatedRef = useRef(false);
+
+  const isProcessing =
+    phase === 'creating' ||
+    phase === 'loading' ||
+    phase === 'checkout' ||
+    phase === 'verifying';
+
+  const isButtonDisabled =
+    isProcessing ||
+    phase === 'success' ||
+    phase === 'review';
+
+  const buttonText = (() => {
+    switch (phase) {
+      case 'creating':
+        return '⏳ جاري إنشاء جلسة الدفع...';
+
+      case 'loading':
+        return '⏳ جاري تحميل نموذج البنك...';
+
+      case 'checkout':
+        return '✅ نموذج البنك مفتوح — أكمل من النموذج';
+
+      case 'verifying':
+        return '⏳ جاري التحقق من نتيجة الدفع...';
+
+      case 'success':
+        return '✅ تم تأكيد الدفع التجريبي';
+
+      case 'review':
+        return '⚠️ يرجى مراجعة حالة جلسة الدفع';
+
+      default:
+        return '💳 اختبار الاتصال ببنك الاتحاد';
+    }
+  })();
+
+  const releaseBeforeSession = () => {
+    processingRef.current = false;
+    setPhase('idle');
+  };
 
   const testBankConnection = async () => {
-  if (processingRef.current) return;
+    if (processingRef.current || isButtonDisabled) {
+      return;
+    }
 
-  processingRef.current = true;
-  setIsProcessing(true);
-  let bankScriptStarted = false;
+    processingRef.current = true;
+    setPhase('creating');
 
-  try {
-const bookingId = bookingInputRef.current?.value.trim() ?? '';
-console.log('Booking ID at click:', {
-  length: bookingId.length,
-  valid: /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(bookingId)
-});
+    try {
+      const bookingId = cateringOrderId.trim();
+      const token = paymentToken.trim();
 
-if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(bookingId)) {
-  alert('أدخل رقم حجز الكيترينج الصحيح أولاً');
-  return;
-}
+      const validBookingId =
+        /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(
+          bookingId
+        );
 
-const response = await fetch(
-  '/.netlify/functions/create-payment-session',
-  {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-  body: JSON.stringify({
-  cateringOrderId: bookingId,
-paymentToken: paymentTokenInputRef.current?.value.trim() ?? ''
-})
-  }
-);
+      if (!validBookingId) {
+        alert('أدخل رقم حجز الكيترينج الصحيح أولاً');
+        return;
+      }
 
+      if (!token) {
+        alert('أدخل رمز رابط الدفع الصادر من الإدارة');
+        return;
+      }
+
+      // Create a sandbox checkout session.
+      const response = await fetch(
+        '/.netlify/functions/create-payment-session',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            cateringOrderId: bookingId,
+            paymentToken: token
+          })
+        }
+      );
 
       const data = await response.json();
 
       if (!response.ok) {
-  alert(
-    typeof data.error === 'string'
-      ? data.error
-      : `تعذّر إنشاء جلسة الدفع (HTTP ${response.status})`
-  );
-  return;
-}
-
-if (!data.token) {
-  alert('لم يرجع البنك رمز جلسة الدفع');
-  return;
-}
-      if (!data.orderId) {
-        alert('تعذّر إنشاء رقم الطلب التجريبي');
+        alert(
+          typeof data.error === 'string'
+            ? data.error
+            : `تعذّر إنشاء جلسة الدفع (HTTP ${response.status})`
+        );
         return;
+      }
+
+      // The backend has already created the bank session.
+      // Do not allow another session request from this page.
+      sessionCreatedRef.current = true;
+
+      if (!data.token || !data.orderId) {
+        throw new Error('Incomplete bank session response');
       }
 
       sessionStorage.setItem(
@@ -72,138 +125,175 @@ if (!data.token) {
         data.orderId
       );
 
-      if (!data.clientLibrary || !data.clientLibraryIntegrity) {
-        alert('بيانات نموذج الدفع غير مكتملة');
+      if (
+        !data.clientLibrary ||
+        !data.clientLibraryIntegrity
+      ) {
+        throw new Error('Bank SDK information is missing');
+      }
+
+      setPhase('loading');
+
+      // Load the official bank SDK with integrity protection.
+      await new Promise<void>((resolve, reject) => {
+        const script = document.createElement('script');
+
+        script.src = data.clientLibrary;
+        script.integrity = data.clientLibraryIntegrity;
+        script.crossOrigin = 'anonymous';
+        script.async = true;
+
+        script.onload = () => {
+          resolve();
+        };
+
+        script.onerror = () => {
+          reject(
+            new Error('Failed to load bank SDK')
+          );
+        };
+
+        document.body.appendChild(script);
+      });
+
+      const bankAccept = (window as any).Accept;
+
+      if (typeof bankAccept !== 'function') {
+        throw new Error('Bank SDK unavailable');
+      }
+
+      const accept = await bankAccept(data.token);
+
+      const up = await accept.unifiedPayments();
+
+      const orderId = sessionStorage.getItem(
+        'setatbyotSandboxOrderId'
+      );
+
+      if (!orderId) {
+        throw new Error('Sandbox order ID is missing');
+      }
+
+      // The bank form is ready.
+      // Keep the main button disabled to prevent duplicate sessions.
+      setPhase('checkout');
+
+      const transientToken = await up.show({
+        containers: {
+          paymentSelection: '#payment-form'
+        }
+      });
+
+      if (!transientToken) {
+        setPhase('review');
+        alert(
+          'لم يتم إكمال اختيار طريقة الدفع. لا تنشئ جلسة جديدة قبل مراجعة حالة الطلب.'
+        );
         return;
       }
 
-      const script = document.createElement('script');
+      if (typeof up.complete !== 'function') {
+        throw new Error(
+          'Bank checkout completion is unavailable'
+        );
+      }
 
-      script.src = data.clientLibrary;
-      script.integrity = data.clientLibraryIntegrity;
-      script.crossOrigin = 'anonymous';
-      script.async = true;
+      setPhase('verifying');
 
-      script.onload = async () => {
-        try {
-          const bankAccept = (window as any).Accept;
+      const resultJWT = await up.complete(
+        transientToken
+      );
 
-          if (typeof bankAccept !== 'function') {
-            throw new Error('Bank SDK unavailable');
-          }
+      if (typeof resultJWT !== 'string') {
+        throw new Error(
+          'Unexpected bank payment result'
+        );
+      }
 
-          const accept = await bankAccept(data.token);
-          const up = await accept.unifiedPayments();
-
-          const orderId = sessionStorage.getItem(
-            'setatbyotSandboxOrderId'
-          );
-
-          if (!orderId) {
-            alert('رقم الطلب التجريبي غير موجود');
-            return;
-          }
-
-          const transientToken = await up.show({
-            containers: {
-              paymentSelection: '#payment-form'
-            }
-          });
-
-          if (!transientToken) {
-            return;
-          }
-
-          if (typeof up.complete !== 'function') {
-            alert('إتمام الدفع غير متاح في جلسة البنك الحالية');
-            return;
-          }
-
-          const resultJWT = await up.complete(transientToken);
-
-          if (typeof resultJWT !== 'string') {
-            alert('نتيجة البنك غير متوقعة. لم يتم تأكيد الدفع.');
-            return;
-          }
-
-          const verifyResponse = await fetch(
-            '/.netlify/functions/verify-payment-result',
-            {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json'
-              },
-              body: JSON.stringify({
-                orderId,
-                resultJWT
-              })
-            }
-          );
-
-          const verification = await verifyResponse.json();
-
-         if (
-  verification.signatureVerified === true &&
-  verification.paymentConfirmed === true &&
-  verification.cateringSynced === false
-) {
-  alert(
-    '✅ البنك أكد الدفع، لكن تحديث حالة الحجز ما زال معلّقاً. لا تحاول الدفع مرة ثانية. تواصل مع الإدارة لمتابعة تأكيد الحجز.'
-  );
-  return;
-} {
-            alert(
-              'تعذّر التحقق من عملية الدفع. لم يتم تأكيد الدفع.'
-            );
-            return;
-          }
-
-          if (verification.paymentConfirmed !== true) {
-            alert(
-              'تم التحقق من توقيع البنك، لكن لم يتم تأكيد تسجيل الدفع.'
-            );
-            return;
-          }
-
-          // Remove the completed sandbox order from this browser session
-          sessionStorage.removeItem(
-            'setatbyotSandboxOrderId'
-          );
-
-          // Show success only after server-side confirmation
-          alert(
-            '✅ تم الدفع التجريبي بنجاح! تم تأكيد العملية وتسجيلها في قاعدة البيانات.'
-          );
-
-        } catch (error) {
-          console.error('Sandbox checkout error:', error);
-
-          alert(
-            'تعذّر إكمال عملية الدفع التجريبية. يرجى التحقق من حالتها قبل إعادة المحاولة.'
-          );
+      // Verify the bank result on the server.
+      const verifyResponse = await fetch(
+        '/.netlify/functions/verify-payment-result',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            orderId,
+            resultJWT
+          })
         }
-        finally {
-          releaseProcessing();
-        }
-      };
+      );
 
-    script.onerror = () => {
-  releaseProcessing();
-  alert('تعذّر تحميل مكتبة الدفع من البنك');
-};
-      bankScriptStarted = true; 
-      document.body.appendChild(script);
+      const verification = await verifyResponse.json();
 
-    } catch (error) {
-      console.error('Sandbox session error:', error);
+      // Bank confirmed payment, but Render synchronization is pending.
+      if (
+        verification.signatureVerified === true &&
+        verification.paymentConfirmed === true &&
+        verification.cateringSynced === false
+      ) {
+        setPhase('review');
+
+        alert(
+          '✅ البنك أكد الدفع، لكن تحديث حالة حجز الكاترينج ما زال معلقاً. لا تحاول الدفع مرة ثانية. تواصل مع الإدارة.'
+        );
+
+        return;
+      }
+
+      // Payment is fully confirmed and synchronized.
+      if (
+        verifyResponse.ok &&
+        verification.signatureVerified === true &&
+        verification.paymentConfirmed === true &&
+        verification.cateringSynced === true
+      ) {
+        sessionStorage.removeItem(
+          'setatbyotSandboxOrderId'
+        );
+
+        setPhase('success');
+
+        alert(
+          '✅ تم تأكيد الدفع التجريبي ومزامنة حجز الكاترينج بنجاح.'
+        );
+
+        return;
+      }
+
+      // An unsuccessful or unclear verification must not trigger
+      // another checkout automatically.
+      setPhase('review');
 
       alert(
-        'تعذّر الاتصال بخدمة الدفع التجريبية على Netlify'
+        'تعذّر تأكيد حالة الدفع بشكل نهائي. لا تكرر عملية الدفع قبل مراجعة السجلات.'
       );
-      } finally {
-  if (!bankScriptStarted) {
-    releaseProcessing();
-    } }
+
+    } catch (error) {
+      console.error(
+        'Sandbox payment error:',
+        error
+      );
+
+      if (sessionCreatedRef.current) {
+        setPhase('review');
+
+        alert(
+          'حدث خطأ بعد إنشاء جلسة الدفع. يرجى مراجعة حالة العملية قبل إعادة المحاولة.'
+        );
+      } else {
+        alert(
+          'تعذّر إنشاء جلسة الدفع التجريبية. راجع تفاصيل الخطأ قبل المحاولة مجدداً.'
+        );
+      }
+
+    } finally {
+      // Release the button only if no bank session was created.
+      if (!sessionCreatedRef.current) {
+        releaseBeforeSession();
+      }
+    }
   };
 
   return (
@@ -214,7 +304,7 @@ if (!data.token) {
         color: 'var(--foreground)',
         display: 'grid',
         placeItems: 'center',
-        padding: '24px',
+        padding: '24px'
       }}
     >
       <section
@@ -224,7 +314,7 @@ if (!data.token) {
           padding: '32px',
           border: '1px solid #D9BB70',
           borderRadius: '20px',
-          textAlign: 'center',
+          textAlign: 'center'
         }}
       >
         <p
@@ -238,64 +328,70 @@ if (!data.token) {
 
         <h1>الدفع الإلكتروني</h1>
 
-        <p>تجربة بوابة الدفع الخاصة ببنك الاتحاد</p>
+        <p>
+          تجربة بوابة الدفع الخاصة ببنك الاتحاد
+        </p>
 
-      
+        <label
+          htmlFor="catering-booking-id"
+          style={{
+            display: 'block',
+            marginTop: '20px'
+          }}
+        >
+          رقم حجز الكيترينج
+        </label>
 
-{/* هون بتنتهي خانة رقم الحجز */}
+        <input
+          id="catering-booking-id"
+          type="text"
+          value={cateringOrderId}
+          onChange={(event) =>
+            setCateringOrderId(event.target.value)
+          }
+          disabled={isButtonDisabled}
+          placeholder="الصق رقم الحجز المعتمد"
+          style={{
+            width: '100%',
+            padding: '12px',
+            marginTop: '8px',
+            boxSizing: 'border-box',
+            borderRadius: '8px'
+          }}
+        />
 
+        <label
+          htmlFor="payment-token"
+          style={{
+            display: 'block',
+            marginTop: '16px'
+          }}
+        >
+          رمز رابط الدفع
+        </label>
 
-<label
-  htmlFor="catering-booking-id"
-  style={{ display: 'block', marginTop: '20px' }}
->
-  رقم حجز الكيترينج
-</label>
-
-<input
-  ref={bookingInputRef}
-  id="catering-booking-id"
-  type="text"
-  value={cateringOrderId}
-  onChange={(event) => setCateringOrderId(event.target.value)}
-  placeholder="الصق رقم الحجز المعتمد"
-  style={{
-    width: '100%',
-    padding: '12px',
-    marginTop: '8px',
-    boxSizing: 'border-box',
-    borderRadius: '8px'
-  }}
-/>
-
-<label
-  htmlFor="payment-token"
-  style={{ display: 'block', marginTop: '16px' }}
->
-  رمز رابط الدفع
-</label>
-
-<input
-  ref={paymentTokenInputRef}
-  id="payment-token"
-  type="password"
-  value={paymentToken}
-  onChange={(event) => setPaymentToken(event.target.value)}
-  placeholder="الصق رمز الدفع الصادر من الإدارة"
-  style={{
-    width: '100%',
-    padding: '12px',
-    marginTop: '8px',
-    boxSizing: 'border-box',
-    borderRadius: '8px'
-  }}
-/>
-
+        <input
+          id="payment-token"
+          type="password"
+          value={paymentToken}
+          onChange={(event) =>
+            setPaymentToken(event.target.value)
+          }
+          disabled={isButtonDisabled}
+          placeholder="الصق رمز الدفع الصادر من الإدارة"
+          style={{
+            width: '100%',
+            padding: '12px',
+            marginTop: '8px',
+            boxSizing: 'border-box',
+            borderRadius: '8px'
+          }}
+        />
 
         <button
           type="button"
           onClick={testBankConnection}
-            disabled={isProcessing}
+          disabled={isButtonDisabled}
           style={{
             width: '100%',
             padding: '15px',
@@ -306,26 +402,55 @@ if (!data.token) {
             borderRadius: '12px',
             fontSize: '17px',
             fontWeight: 'bold',
-            cursor: 'pointer',
+            cursor: isButtonDisabled
+              ? 'not-allowed'
+              : 'pointer',
+            opacity: isButtonDisabled ? 0.85 : 1
           }}
         >
-          {isProcessing
-  ? '⏳ جاري معالجة طلب الدفع...'
-  : '💳 اختبار الاتصال ببنك الاتحاد'}
+          {buttonText}
         </button>
+
+        {phase === 'checkout' && (
+          <p
+            role="status"
+            style={{
+              color: '#B18C41',
+              marginTop: '12px',
+              fontSize: '14px'
+            }}
+          >
+            نموذج الدفع مفتوح بالأسفل.
+            الزر الرئيسي مقفل لمنع إنشاء طلب مكرر.
+          </p>
+        )}
+
+        {phase === 'review' && (
+          <p
+            role="alert"
+            style={{
+              color: '#B18C41',
+              marginTop: '12px',
+              fontSize: '14px'
+            }}
+          >
+            يرجى مراجعة حالة جلسة الدفع
+            قبل أي محاولة جديدة.
+          </p>
+        )}
 
         <div
           id="payment-form"
           style={{
             marginTop: '24px',
-            textAlign: 'start',
+            textAlign: 'start'
           }}
         />
 
         <p
           style={{
             fontSize: '14px',
-            marginTop: '20px',
+            marginTop: '20px'
           }}
         >
           هذه صفحة اختبار فقط، ولا تستقبل دفعات حقيقية.
