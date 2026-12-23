@@ -158,7 +158,7 @@ if (!/^1(?:\.0{1,3})?$/.test(String(amount)) || currency !== "JOD") {
         existingOrderId: existing[0].order_id
       }, 409);
     }
-  } catch (error) {
+    } catch (error) {
     console.error("Payment duplicate check failed:", error);
     return json({
       error: "Unable to check existing payment"
@@ -264,7 +264,13 @@ const savedOrders = await db.sql`
       clientLibraryIntegrity: data.clientLibraryIntegrity
     });
 
-  } catch (error) {
+    } catch (error) {
+    if (error?.code === "23505") {
+      return json({
+        error: "This booking already has a payment session"
+      }, 409);
+    }
+
     console.error("Sandbox session creation failed:", {
       name: error instanceof Error
         ? error.name
