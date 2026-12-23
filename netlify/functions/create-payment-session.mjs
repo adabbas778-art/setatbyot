@@ -2,6 +2,8 @@
 import { getDatabase } from "@netlify/database";
 import { decodeJwt } from "jose";
 
+const UUID_PATTERN = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 export default async function handler(request, context) {
   const json = (data, status = 200) =>
     Response.json(data, {
@@ -15,7 +17,7 @@ export default async function handler(request, context) {
     return json({ error: "Method not allowed" }, 405);
   }
 
-  // Payment sandbox must never run on production
+  // Never allow this endpoint on production.
   if (context?.deploy?.context !== "deploy-preview") {
     return json({ error: "Sandbox only" }, 403);
   }
@@ -33,10 +35,6 @@ export default async function handler(request, context) {
   if (request.headers.get("origin") !== origin) {
     return json({ error: "Invalid origin" }, 403);
   }
-
-  const orderId = crypto.randomUUID();
-  let amount;
-  let currency;
 
   const bridgeUrl = process.env.CATERING_BRIDGE_URL;
   const bridgeSecret = process.env.PAYMENT_BRIDGE_SECRET;
@@ -56,24 +54,28 @@ export default async function handler(request, context) {
   }
 
   const cateringOrderId = requestBody?.cateringOrderId;
-
-
   const paymentToken = requestBody?.paymentToken;
 
-if (
-  typeof paymentToken !== "string" ||
-  paymentToken.length === 0 ||
-  paymentToken.length > 300
-) {
-  return json({ error: "Payment link token required" }, 403);
-}
+  if (
+    typeof paymentToken !== "string" ||
+    paymentToken.length === 0 ||
+    paymentToken.length > 300
+  ) {
+    return json({
+      error: "Payment link token required"
+    }, 403);
+  }
 
   if (
     typeof cateringOrderId !== "string" ||
-!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(cateringOrderId)  ) {
-    return json({ error: "Invalid catering booking ID" }, 400);
+    !UUID_PATTERN.test(cateringOrderId)
+  ) {
+    return json({
+      error: "Invalid catering booking ID"
+    }, 400);
   }
 
+  // Confirm the approved booking with catering.
   let approvedOrder;
 
   try {
@@ -82,29 +84,27 @@ if (
       {
         method: "POST",
         headers: {
-          "Authorization": `Bearer ${bridgeSecret}`,
+          Authorization: `Bearer ${bridgeSecret}`,
           "Content-Type": "application/json"
         },
-     body: JSON.stringify({
-  orderId: cateringOrderId,
-  paymentToken
-}),
+        body: JSON.stringify({
+          orderId: cateringOrderId,
+          paymentToken
+        }),
         signal: AbortSignal.timeout(60000)
       }
     );
 
-  
-if (!bridgeResponse.ok) {
-  console.error("Catering bridge rejected request", {
-    status: bridgeResponse.status
-  });
+    if (!bridgeResponse.ok) {
+      console.error("Catering bridge rejected request", {
+        status: bridgeResponse.status
+      });
 
-  return json({
-    error: "Catering bridge request failed",
-    bridgeStatus: bridgeResponse.status
-  }, 422);
-}
-
+      return json({
+        error: "Catering bridge request failed",
+        bridgeStatus: bridgeResponse.status
+      }, 422);
+    }
 
     approvedOrder = await bridgeResponse.json();
   } catch {
@@ -114,6 +114,7 @@ if (!bridgeResponse.ok) {
   }
 
   if (
+    !approvedOrder ||
     approvedOrder.orderId !== cateringOrderId ||
     approvedOrder.currency !== "JOD" ||
     typeof approvedOrder.amount !== "string" ||
@@ -125,23 +126,26 @@ if (!bridgeResponse.ok) {
     }, 422);
   }
 
-  // Integration check only. Do not start a bank session yet.
-  amount = approvedOrder.amount;
-currency = approvedOrder.currency;
+  const amount = approvedOrder.amount;
+  const currency = approvedOrder.currency;
 
-
-  // Temporary sandbox safety guard.
-  // Do not send catering amounts to the bank yet.
-if (!/^1(?:\.0{1,3})?$/.test(String(amount)) || currency !== "JOD") {
+  // Temporary sandbox guard: only 1.000 JOD.
+  if (
+    !/^1(?:\.0{1,3})?$/.test(amount) ||
+    currency !== "JOD"
+  ) {
     return json({
       error: "This booking amount is not enabled for sandbox payment testing"
     }, 422);
   }
 
+  const orderId = crypto.randomUUID();
 
-  // Never open another bank session for the same booking.
+  let db;
+
+  // Check existing payments.
   try {
-    const db = getDatabase();
+    db = getDatabase();
 
     const existing = await db.sql`
       SELECT order_id, status
@@ -158,12 +162,51 @@ if (!/^1(?:\.0{1,3})?$/.test(String(amount)) || currency !== "JOD") {
         existingOrderId: existing[0].order_id
       }, 409);
     }
-    } catch (error) {
-    console.error("Payment duplicate check failed:", error);
+  } catch (error) {
+    console.error("Payment duplicate check failed:", {
+      code: error?.code || "Unknown"
+    });
+
     return json({
       error: "Unable to check existing payment"
     }, 503);
   }
+
+  // Atomically reserve the booking BEFORE contacting the bank.
+  // Never automatically delete a reservation after an uncertain response.
+  try {
+    const claims = await db.sql`
+      INSERT INTO sandbox_payment_session_claims (
+        catering_order_id,
+        payment_order_id,
+        status
+      )
+      VALUES (
+        ${cateringOrderId},
+        ${orderId},
+        'creating'
+      )
+      ON CONFLICT (catering_order_id) DO NOTHING
+      RETURNING payment_order_id
+    `;
+
+    if (claims.length !== 1) {
+      return json({
+        error: "A payment session already exists or requires review"
+      }, 409);
+    }
+  } catch (error) {
+    console.error("Payment session reservation failed:", {
+      code: error?.code || "Unknown"
+    });
+
+    return json({
+      error: "Unable to reserve payment session"
+    }, 503);
+  }
+
+  // Every subsequent failure must be flagged for review.
+  let sessionFinalized = false;
 
   try {
     const response = await fetch(
@@ -172,44 +215,46 @@ if (!/^1(?:\.0{1,3})?$/.test(String(amount)) || currency !== "JOD") {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Accept": "application/json",
-          "Authorization": token,
+          Accept: "application/json",
+          Authorization: token,
           "User-Agent": "SetatByot-Sandbox/1.0"
         },
-      body: JSON.stringify({
-  targetOrigins: [origin],
-  totalAmount: amount,
-  currency,
-  
-  withDecode: true
-}),
-signal: AbortSignal.timeout(20000)
+        body: JSON.stringify({
+          targetOrigins: [origin],
+          totalAmount: amount,
+          currency,
+          withDecode: true
+        }),
+        signal: AbortSignal.timeout(20000)
       }
     );
-if (!response.ok) {
-  console.error("Bank sandbox session failed", {
-    httpStatus: response.status,
-    statusText: response.statusText
-  });
 
-  return json({
-    error: "Bank test session failed",
-    bankStatus: response.status
-  }, 502);
-}
+    if (!response.ok) {
+      console.error("Bank sandbox session failed", {
+        httpStatus: response.status,
+        statusText: response.statusText
+      });
+
+      throw new Error(
+        `Bank test session failed: HTTP ${response.status}`
+      );
+    }
+
     const data = await response.json();
 
     if (
+      !data ||
+      typeof data.token !== "string" ||
       !data.token ||
+      typeof data.clientLibrary !== "string" ||
       !data.clientLibrary ||
+      typeof data.clientLibraryIntegrity !== "string" ||
       !data.clientLibraryIntegrity
     ) {
-      return json({
-        error: "Incomplete bank response"
-      }, 502);
+      throw new Error("Incomplete bank response");
     }
 
-    // Each capture context provides its own verification key
+    // Extract the verification key for this particular bank session.
     const capturePayload = decodeJwt(data.token);
     const sessionKey = capturePayload.flx?.jwk;
 
@@ -221,41 +266,57 @@ if (!response.ok) {
       typeof sessionKey.n !== "string" ||
       typeof sessionKey.e !== "string"
     ) {
-      return json({
-        error: "Invalid sandbox session verification key"
-      }, 502);
+      throw new Error(
+        "Invalid sandbox session verification key"
+      );
     }
 
-    const db = getDatabase();
-
-    // Save pending order BEFORE returning payment session
-    
-const savedOrders = await db.sql`
-  INSERT INTO sandbox_payment_orders (
-    order_id,
-    catering_order_id,
-    amount,
-    currency,
-    status,
-    session_kid,
-    session_public_key
-  )
-  VALUES (
-    ${orderId},
-    ${cateringOrderId},
-    ${amount},
-    ${currency},
-    'pending',
-    ${sessionKey.kid},
-    ${JSON.stringify(sessionKey)}::jsonb
-  )
-  RETURNING order_id
-`;
-
+    // Save the pending payment before returning the bank session.
+    const savedOrders = await db.sql`
+      INSERT INTO sandbox_payment_orders (
+        order_id,
+        catering_order_id,
+        amount,
+        currency,
+        status,
+        session_kid,
+        session_public_key
+      )
+      VALUES (
+        ${orderId},
+        ${cateringOrderId},
+        ${amount},
+        ${currency},
+        'pending',
+        ${sessionKey.kid},
+        ${JSON.stringify(sessionKey)}::jsonb
+      )
+      RETURNING order_id
+    `;
 
     if (savedOrders.length !== 1) {
       throw new Error("Pending order was not saved");
     }
+
+    // Mark the reservation as successfully created.
+    const updatedClaims = await db.sql`
+      UPDATE sandbox_payment_session_claims
+      SET
+        status = 'session_created',
+        updated_at = NOW()
+      WHERE catering_order_id = ${cateringOrderId}
+        AND payment_order_id = ${orderId}
+        AND status = 'creating'
+      RETURNING payment_order_id
+    `;
+
+    if (updatedClaims.length !== 1) {
+      throw new Error(
+        "Could not finalize payment session reservation"
+      );
+    }
+
+    sessionFinalized = true;
 
     return json({
       orderId,
@@ -264,7 +325,29 @@ const savedOrders = await db.sql`
       clientLibraryIntegrity: data.clientLibraryIntegrity
     });
 
-    } catch (error) {
+  } catch (error) {
+    // Preserve uncertain sessions for manual review.
+    if (!sessionFinalized) {
+      try {
+        await db.sql`
+          UPDATE sandbox_payment_session_claims
+          SET
+            status = 'requires_review',
+            updated_at = NOW()
+          WHERE catering_order_id = ${cateringOrderId}
+            AND payment_order_id = ${orderId}
+            AND status = 'creating'
+        `;
+      } catch (reviewError) {
+        console.error(
+          "Could not flag payment session for review:",
+          {
+            code: reviewError?.code || "Unknown"
+          }
+        );
+      }
+    }
+
     if (error?.code === "23505") {
       return json({
         error: "This booking already has a payment session"
