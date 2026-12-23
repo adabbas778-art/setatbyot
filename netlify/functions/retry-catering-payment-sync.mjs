@@ -76,7 +76,7 @@ const orders = await db.sql`
     transaction_id,
     amount,
     currency,
-    catering_sync_claimed_at
+    catering_sync_claimed_at::text AS catering_sync_claimed_at
 `;  
     if (orders.length !== 1) {
       return reply({
@@ -134,8 +134,9 @@ const orders = await db.sql`
     AND status = 'paid'
     AND catering_synced_at IS NULL
     AND catering_sync_claimed_at IS NOT NULL    
-    AND catering_sync_claimed_at = ${order.catering_sync_claimed_at}
-  RETURNING order_id
+       AND catering_sync_claimed_at =
+        ${order.catering_sync_claimed_at}::timestamptz
+      RETURNING order_id
 `;
 
     if (updated.length !== 1) {
