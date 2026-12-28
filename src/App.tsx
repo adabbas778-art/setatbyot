@@ -12,9 +12,16 @@ import Sponsors from './components/Sponsors';
 import AboutUs from './components/AboutUs';
 import DownloadCTA from './components/DownloadCTA';
 import PaymentSandbox from './components/PaymentSandbox';
+import PaymentProduction from './components/PaymentProduction';
 
 
 function MainApp() {
+  if (window.location.hash === '#payment') {
+    if (import.meta.env.VITE_PRODUCTION_PAYMENT_UI_ENABLED !== 'true') {
+      return <div>Payment service is not available yet.</div>;
+    }
+    return <PaymentProduction />;
+  }
   if (window.location.hash === '#payment-sandbox') {
     return <PaymentSandbox />;
   }
