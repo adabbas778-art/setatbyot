@@ -1,4 +1,4 @@
-﻿CREATE TABLE IF NOT EXISTS production_payment_orders (
+CREATE TABLE IF NOT EXISTS production_payment_orders (
   order_id UUID PRIMARY KEY,
   catering_order_id UUID NOT NULL UNIQUE,
 
