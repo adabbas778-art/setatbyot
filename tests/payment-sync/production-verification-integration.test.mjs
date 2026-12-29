@@ -1,4 +1,4 @@
-﻿import test, { beforeEach } from "node:test";
+import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { generateKeyPairSync } from "node:crypto";
@@ -34,11 +34,11 @@ registerHooks({
 });
 
 const { default: verify } = await import(
-  "../../production-payment-drafts/verify-production-payment-result.mjs"
+  "../../netlify/functions/verify-production-payment-result.mjs"
 );
 
 const { default: retry } = await import(
-  "../../production-payment-drafts/retry-production-catering-payment-sync.mjs"
+  "../../netlify/functions/retry-production-catering-payment-sync.mjs"
 );
 
 let order;

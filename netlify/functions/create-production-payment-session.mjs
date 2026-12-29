@@ -17,16 +17,16 @@ export default async function handler(request, context) {
     return json({ error: "Method not allowed" }, 405);
   }
 
-  // Never allow this endpoint on production.
+  // Allow only enabled production payments.
   if ((context?.deploy?.context !== "production" || process.env.PRODUCTION_PAYMENTS_ENABLED !== "true")) {
-    return json({ error: "Sandbox only" }, 403);
+    return json({ error: "Production payments unavailable" }, 403);
   }
 
   const token = process.env.BANK_ETIHAD_PRODUCTION_TOKEN;
 
   if (!token) {
     return json({
-      error: "Sandbox token not configured"
+      error: "Production token not configured"
     }, 503);
   }
 
@@ -220,7 +220,7 @@ export default async function handler(request, context) {
           "Content-Type": "application/json",
           Accept: "application/json",
           Authorization: token,
-          "User-Agent": "SetatByot-Sandbox/1.0"
+          "User-Agent": "SetatByot-Production/1.0"
         },
         body: JSON.stringify({
           targetOrigins: ["https://setatbyot.com", "https://www.setatbyot.com"],
@@ -233,7 +233,7 @@ export default async function handler(request, context) {
     );
 
     if (!response.ok) {
-      console.error("Bank sandbox session failed", {
+      console.error("Bank production session failed", {
         httpStatus: response.status,
         statusText: response.statusText
       });
@@ -270,7 +270,7 @@ export default async function handler(request, context) {
       typeof sessionKey.e !== "string"
     ) {
       throw new Error(
-        "Invalid sandbox session verification key"
+        "Invalid production session verification key"
       );
     }
 
@@ -357,7 +357,7 @@ export default async function handler(request, context) {
       }, 409);
     }
 
-    console.error("Sandbox session creation failed:", {
+    console.error("Production session creation failed:", {
       name: error instanceof Error
         ? error.name
         : "Unknown",
@@ -367,7 +367,7 @@ export default async function handler(request, context) {
     });
 
     return json({
-      error: "Sandbox session creation failed"
+      error: "Production session creation failed"
     }, 502);
   }
 }

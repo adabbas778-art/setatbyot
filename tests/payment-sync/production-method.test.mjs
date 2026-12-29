@@ -1,10 +1,10 @@
-﻿import test from "node:test";
+import test from "node:test";
 import assert from "node:assert/strict";
 
 const modules = [
-  "../../production-payment-drafts/create-production-payment-session.mjs",
-  "../../production-payment-drafts/verify-production-payment-result.mjs",
-  "../../production-payment-drafts/retry-production-catering-payment-sync.mjs"
+  "../../netlify/functions/create-production-payment-session.mjs",
+  "../../netlify/functions/verify-production-payment-result.mjs",
+  "../../netlify/functions/retry-production-catering-payment-sync.mjs"
 ];
 
 test("Production endpoints reject GET requests", async () => {
