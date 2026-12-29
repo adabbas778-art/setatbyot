@@ -28,9 +28,9 @@ export default async function handler(request, context) {
     return reply({ error: "Method not allowed" }, 405);
   }
 
-  // Never allow this function on production.
+  // Allow only enabled production payments.
   if ((context?.deploy?.context !== "production" || process.env.PRODUCTION_PAYMENTS_ENABLED !== "true")) {
-    return reply({ error: "Sandbox only" }, 403);
+    return reply({ error: "Production payments unavailable" }, 403);
   }
 
   const adminKey = request.headers.get("x-sync-admin-key");

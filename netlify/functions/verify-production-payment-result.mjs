@@ -144,7 +144,7 @@ export default async function handler(request, context) {
 
   // This endpoint must never run on production
   if ((context?.deploy?.context !== "production" || process.env.PRODUCTION_PAYMENTS_ENABLED !== "true")) {
-    return reply({ error: "Sandbox only" }, 403);
+    return reply({ error: "Production payments unavailable" }, 403);
   }
 
   const origin = new URL(request.url).origin;
@@ -430,7 +430,7 @@ if (syncStatus[0]?.catering_synced_at) {
       paymentConfirmed: true,
       cateringSynced: Boolean(updated[0].catering_order_id),
       orderId,
-      message: "Sandbox payment confirmed"
+      message: "Production payment confirmed"
     });
 
 
@@ -444,7 +444,7 @@ if (syncStatus[0]?.catering_synced_at) {
       }, 409);
     }
 
-    console.error("Sandbox payment verification failed:", {
+    console.error("Production payment verification failed:", {
       name: error instanceof Error
         ? error.name
         : "Unknown",

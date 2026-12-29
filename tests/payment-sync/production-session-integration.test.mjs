@@ -29,7 +29,7 @@ registerHooks({
 });
 
 const { default: handler } = await import(
-  "../../production-payment-drafts/create-production-payment-session.mjs"
+  "../../netlify/functions/create-production-payment-session.mjs"
 );
 
 const BOOKING = "11111111-1111-4111-8111-111111111111";
@@ -151,7 +151,7 @@ beforeEach(() => {
 
 function makeRequest() {
   return new Request(
-    BASE + "/.netlify/functions/create-payment-session",
+    BASE + "/.netlify/functions/create-production-payment-session",
     {
       method: "POST",
       headers: {
