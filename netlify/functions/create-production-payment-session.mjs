@@ -143,7 +143,7 @@ export default async function handler(request, context) {
     }, 422);
   }
     // RESTRICTED_LIVE_PAYMENT_TEST
-  const allowedBookingId = "521bdc8e-4ddc-4a89-899a-09361de53db2";
+  const allowedBookingId = "116fdac1-fb83-4a3d-b57b-1da704017cef";
 
   if (
     cateringOrderId !== allowedBookingId ||
