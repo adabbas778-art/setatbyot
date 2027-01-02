@@ -16,7 +16,7 @@ import PaymentProduction from './components/PaymentProduction';
 
 
 function MainApp() {
-  if (window.location.hash === '#payment') {
+  if ((window.location.hash === '#payment' || window.location.hash.startsWith('#payment?'))) {
     if (import.meta.env.VITE_PRODUCTION_PAYMENT_UI_ENABLED !== 'true') {
       return <div>Payment service is not available yet.</div>;
     }

@@ -143,17 +143,19 @@ export default async function handler(request, context) {
     }, 422);
   }
     // RESTRICTED_LIVE_PAYMENT_TEST
-  const allowedBookingId = "5edad5df-f222-4e12-90dd-e66ce0716ce6";
+  if (process.env.PRODUCTION_CATERING_PUBLIC_CHECKOUT_ENABLED !== "true") {
+    const allowedBookingId = "5edad5df-f222-4e12-90dd-e66ce0716ce6";
 
-  if (
-    cateringOrderId !== allowedBookingId ||
-    approvedOrder.orderId !== allowedBookingId ||
-    currency !== "JOD" ||
-    !/^1(?:\.0{1,3})?$/.test(amountText)
-  ) {
-    return json({
-      error: "Payment is restricted to the authorized test booking"
-    }, 403);
+    if (
+      cateringOrderId !== allowedBookingId ||
+      approvedOrder.orderId !== allowedBookingId ||
+      currency !== "JOD" ||
+      !/^1(?:\.0{1,3})?$/.test(amountText)
+    ) {
+      return json({
+        error: "Payment is restricted to the authorized test booking"
+      }, 403);
+    }
   }
 
   const orderId = crypto.randomUUID();
