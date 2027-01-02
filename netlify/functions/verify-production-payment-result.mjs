@@ -276,6 +276,48 @@ if (
       !details.errorInformation;
 
     if (!approved) {
+      console.warn("PAYMENT_APPROVAL_DIAGNOSTICS", {
+        signatureVerified: true,
+
+        statusAuthorized:
+          payload.status === "AUTHORIZED",
+
+        outcomeAuthorized:
+          payload.outcome === "AUTHORIZED",
+
+        responseCodeApproved:
+          processor.responseCode === "00",
+
+        approvalCodePresent:
+          typeof processor.approvalCode === "string" &&
+          processor.approvalCode.trim().length > 0,
+
+        transactionIdValid:
+          typeof transactionId === "string" &&
+          transactionId.trim().length > 0 &&
+          transactionId.length <= 512,
+
+        authorizedAmountPresent:
+          amounts.authorizedAmount != null,
+
+        authorizedAmountMatches:
+          sameAmount(amounts.authorizedAmount, order.amount),
+
+        totalAmountPresent:
+          amounts.totalAmount != null,
+
+        totalAmountMatches:
+          sameAmount(amounts.totalAmount, order.amount),
+
+        currencyMatches:
+          amounts.currency === order.currency,
+
+        payloadErrorPresent:
+          Boolean(payload.errorInformation),
+
+        detailsErrorPresent:
+          Boolean(details.errorInformation)
+      });
       return reply({
         signatureVerified: true,
         paymentConfirmed: false,
