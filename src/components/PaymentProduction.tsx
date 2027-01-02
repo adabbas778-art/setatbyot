@@ -44,13 +44,13 @@ export default function PaymentProduction() {
         return '⏳ جاري التحقق من نتيجة الدفع...';
 
       case 'success':
-        return '✅ تم تأكيد الدفع التجريبي';
+        return '✅ تم تأكيد الدفع';
 
       case 'review':
         return '⚠️ يرجى مراجعة حالة جلسة الدفع';
 
       default:
-        return '💳 اختبار الاتصال ببنك الاتحاد';
+        return '💳 المتابعة للدفع — 1.00 د.أ';
     }
   })();
 
@@ -86,7 +86,7 @@ export default function PaymentProduction() {
         return;
       }
 
-      // Create a sandbox checkout session.
+      // Create a restricted production checkout session.
       const response = await fetch(
         '/.netlify/functions/create-production-payment-session',
         {
@@ -171,7 +171,7 @@ export default function PaymentProduction() {
       );
 
       if (!orderId) {
-        throw new Error('Sandbox order ID is missing');
+        throw new Error('Production order ID is missing');
       }
 
       // The bank form is ready.
@@ -256,7 +256,7 @@ export default function PaymentProduction() {
         setPhase('success');
 
         alert(
-          '✅ تم تأكيد الدفع التجريبي ومزامنة حجز الكاترينج بنجاح.'
+          '✅ تم تأكيد الدفع ومزامنة حجز الكاترينج بنجاح.'
         );
 
         return;
@@ -272,7 +272,7 @@ export default function PaymentProduction() {
 
     } catch (error) {
       console.error(
-        'Sandbox payment error:',
+        'Production payment error:',
         error
       );
 
@@ -284,7 +284,7 @@ export default function PaymentProduction() {
         );
       } else {
         alert(
-          'تعذّر إنشاء جلسة الدفع التجريبية. راجع تفاصيل الخطأ قبل المحاولة مجدداً.'
+          'تعذّر إنشاء جلسة الدفع. راجع تفاصيل الخطأ قبل المحاولة مجدداً.'
         );
       }
 
@@ -323,13 +323,13 @@ export default function PaymentProduction() {
             fontWeight: 700
           }}
         >
-          SETAT BYOT — PAYMENT PRODUCTION
+          SETAT BYOT — SECURE PAYMENT
         </p>
 
         <h1>الدفع الإلكتروني</h1>
 
         <p>
-          تجربة بوابة الدفع الخاصة ببنك الاتحاد
+          الدفع الإلكتروني عبر بنك الاتحاد
         </p>
 
         <label
@@ -453,7 +453,7 @@ export default function PaymentProduction() {
             marginTop: '20px'
           }}
         >
-          هذه صفحة اختبار فقط، ولا تستقبل دفعات حقيقية.
+          تنبيه: هذه عملية دفع حقيقية بقيمة دينار أردني واحد.
         </p>
       </section>
     </main>
