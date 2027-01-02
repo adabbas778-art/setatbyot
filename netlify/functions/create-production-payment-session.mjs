@@ -142,6 +142,20 @@ export default async function handler(request, context) {
       error: "Invalid production payment amount or currency"
     }, 422);
   }
+    // RESTRICTED_LIVE_PAYMENT_TEST
+  const allowedBookingId = "521bdc8e-4ddc-4a89-899a-09361de53db2";
+
+  if (
+    cateringOrderId !== allowedBookingId ||
+    approvedOrder.orderId !== allowedBookingId ||
+    currency !== "JOD" ||
+    !/^1(?:\.0{1,3})?$/.test(amountText)
+  ) {
+    return json({
+      error: "Payment is restricted to the authorized test booking"
+    }, 403);
+  }
+
   const orderId = crypto.randomUUID();
 
   let db;

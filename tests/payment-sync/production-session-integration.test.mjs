@@ -32,7 +32,7 @@ const { default: handler } = await import(
   "../../netlify/functions/create-production-payment-session.mjs"
 );
 
-const BOOKING = "11111111-1111-4111-8111-111111111111";
+let BOOKING; let TEST_AMOUNT;
 const BASE = "https://sandbox.example.test";
 
 let claims;
@@ -41,6 +41,8 @@ let bankCalls;
 let bankFailure;
 
 beforeEach(() => {
+  BOOKING = '521bdc8e-4ddc-4a89-899a-09361de53db2';
+  TEST_AMOUNT = '1.000';
   process.env.PRODUCTION_PAYMENTS_ENABLED = "true";
   claims = new Map();
   payments = new Map();
@@ -126,7 +128,7 @@ beforeEach(() => {
     if (target.endsWith("/api/internal/payment-order")) {
       return Response.json({
         orderId: BOOKING,
-        amount: "1.000",
+        amount: TEST_AMOUNT,
         currency: "JOD"
       });
     }
@@ -210,4 +212,33 @@ test("Concurrent requests create only one bank session", async () => {
   assert.equal(bankCalls, 1);
   assert.equal(payments.size, 1);
   assert.equal(claims.size, 1);
+});
+
+
+test("Reject unauthorized booking", async () => {
+  BOOKING = "11111111-1111-4111-8111-111111111111";
+
+  const response = await runHandler();
+
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).error,
+    "Payment is restricted to the authorized test booking");
+  assert.equal(bankCalls, 0);
+  assert.equal(payments.size, 0);
+  assert.equal(claims.size, 0);
+});
+
+test("Reject amounts other than one JOD", async () => {
+  for (const amount of ["0.990", "1.010", "2.000", "1000.000"]) {
+    TEST_AMOUNT = amount;
+
+    const response = await runHandler();
+
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).error,
+      "Payment is restricted to the authorized test booking");
+    assert.equal(bankCalls, 0);
+    assert.equal(payments.size, 0);
+    assert.equal(claims.size, 0);
+  }
 });
