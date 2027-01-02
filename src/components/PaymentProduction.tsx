@@ -11,8 +11,13 @@ type PaymentPhase =
   | 'review';
 
 export default function PaymentProduction() {
-  const [cateringOrderId, setCateringOrderId] = useState('');
-  const [paymentToken, setPaymentToken] = useState('');
+  const checkoutParams = new URLSearchParams(
+    window.location.hash.split('?')[1] || ''
+  );
+  const [cateringOrderId, setCateringOrderId] = useState(
+    checkoutParams.get('cateringOrderId') || ''
+  );
+  const [paymentToken, setPaymentToken] = useState(checkoutParams.get('paymentToken') || '');
   const [phase, setPhase] = useState<PaymentPhase>('idle');
 
   const processingRef = useRef(false);
