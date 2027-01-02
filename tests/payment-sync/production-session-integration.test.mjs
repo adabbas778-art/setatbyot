@@ -41,7 +41,7 @@ let bankCalls;
 let bankFailure;
 
 beforeEach(() => {
-  BOOKING = '521bdc8e-4ddc-4a89-899a-09361de53db2';
+  BOOKING = '116fdac1-fb83-4a3d-b57b-1da704017cef';
   TEST_AMOUNT = '1.000';
   process.env.PRODUCTION_PAYMENTS_ENABLED = "true";
   claims = new Map();
